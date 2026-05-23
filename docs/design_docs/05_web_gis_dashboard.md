@@ -54,3 +54,16 @@ For custom satellite image uploads, an offscreen canvas extracts the raw pixels 
 $$G_x = \begin{bmatrix} -1 & 0 & 1 \\ -2 & 0 & 2 \\ -1 & 0 & 1 \end{bmatrix} * I, \quad G_y = \begin{bmatrix} -1 & -2 & -1 \\ 0 & 0 & 0 \\ 1 & 2 & 1 \end{bmatrix} * I$$
 
 High-gradient magnitudes ($M = \sqrt{G_x^2 + G_y^2}$) are isolated and thresholded to instantly trace building edges locally in the browser, providing a zero-latency preview before launching neural models.
+
+---
+
+## 🐳 4. SSR-Safe Browser API Safeguards
+
+Because Nuxt 4 performs Server-Side Rendering (SSR), components are compiled and setup methods are executed in a Node.js server environment prior to client-side hydration. 
+
+*   **The Issue**: Browser-only APIs, such as `new Image()`, do not exist in Node.js and throw a `ReferenceError: Image is not defined` when compiled or loaded on the server.
+*   **The Guard Pattern**: To ensure SSR safety, browser constructors are initialized conditionally checking the existence of the global `window` object:
+    ```typescript
+    const img = typeof window !== 'undefined' ? new Image() : null
+    ```
+*   **Safe Invocation**: Downstream calls (such as setting the image source, binding the onload handler, or running coordinate updates) check for the existence of `img` before proceeding, preventing server-side reference errors.

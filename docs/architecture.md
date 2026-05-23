@@ -110,3 +110,12 @@ $$G_x = \begin{bmatrix} -1 & 0 & 1 \\ -2 & 0 & 2 \\ -1 & 0 & 1 \end{bmatrix} * I
 
 *   Compute gradient magnitude at each pixel: $M = \sqrt{G_x^2 + G_y^2}$.
 *   Threshold $M$ to isolate roof boundary vectors.
+
+### C. SSR-Safe Architecture & Client-Side Hydration
+Since the Nuxt 4 application uses Server-Side Rendering (SSR) for initial HTML assembly and Nitro compilation, it executes component setup methods in a Node.js runtime environment before serving client assets.
+*   **The Challenge**: Standard DOM and browser-specific APIs (such as `new Image()`, `window`, or `document`) do not exist inside Node.js and throw compilation or runtime errors (e.g., `ReferenceError: Image is not defined`) if executed on the server.
+*   **The Architectural Fix**: Browser-only globals are safely decoupled using logical environment checks:
+    ```typescript
+    const img = typeof window !== 'undefined' ? new Image() : null
+    ```
+*   **Execution Safety**: Downstream listeners (`img.onload`), reactive watchers (`watch(presetImage)`), and lifecycle modifiers are wrapped inside matching conditional blocks (`if (img)`) or placed within the `onMounted` lifecycle hook, which guarantees execution exclusively in the browser context.

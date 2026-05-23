@@ -44,19 +44,21 @@ const hoveredVertex = ref<{ polyId: number; vertIndex: number } | null>(null)
 const draggingVertex = ref<{ polyId: number; vertIndex: number } | null>(null)
 
 // Image object
-const img = new Image()
+const img = typeof window !== 'undefined' ? new Image() : null as any as HTMLImageElement
 const imgLoaded = ref(false)
 
 // Set up image load listener
-img.onload = () => {
-  imgLoaded.value = true
-  resetZoomAndCenter()
-  redraw()
+if (img) {
+  img.onload = () => {
+    imgLoaded.value = true
+    resetZoomAndCenter()
+    redraw()
+  }
 }
 
 // Reset Zoom and Center the image in the canvas viewport
 function resetZoomAndCenter() {
-  if (!canvasRef.value || !imgLoaded.value) return
+  if (!canvasRef.value || !imgLoaded.value || !img) return
   const canvas = canvasRef.value
   const scale = Math.min(canvas.width / img.width, canvas.height / img.height) * 0.9
   zoom.value = scale
@@ -90,7 +92,7 @@ function triggerUpload() {
 
 function handleFileUpload(event: Event) {
   const target = event.target as HTMLInputElement
-  if (target.files && target.files[0]) {
+  if (target.files && target.files[0] && img) {
     const reader = new FileReader()
     reader.onload = (e) => {
       if (e.target?.result) {
@@ -105,7 +107,7 @@ function handleFileUpload(event: Event) {
 
 // Watchers
 watch(() => props.presetImage, (newVal) => {
-  if (newVal) {
+  if (newVal && img) {
     uploadedImage.value = null
     imgLoaded.value = false
     img.src = newVal
