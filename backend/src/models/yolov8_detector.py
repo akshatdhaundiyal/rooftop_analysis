@@ -41,44 +41,25 @@ class YOLORooftopDetector:
         return boxes, masks
 
     @staticmethod
-    def convert_polygon_to_yolo_bbox(points, img_w, img_h, class_id=0):
+    def generate_yolo_dataset_yaml(dataset_root, class_names=['rooftop'], save_path='dataset.yaml'):
         """
-        Converts a list of polygon vertices [[x1, y1], [x2, y2], ...] 
-        into standard normalized YOLOv8 bounding box label line.
-        """
-        xs = [pt[0] for pt in points]
-        ys = [pt[1] for pt in points]
-        
-        min_x, max_x = min(xs), max(xs)
-        min_y, max_y = min(ys), max(ys)
-        
-        # Calculate centers and sizes
-        x_center = ((min_x + max_x) / 2) / img_w
-        y_center = ((min_y + max_y) / 2) / img_h
-        width = (max_x - min_x) / img_w
-        height = (max_y - min_y) / img_h
-        
-        return f"{class_id} {x_center:.6f} {y_center:.6f} {width:.6f} {height:.6f}"
-
-    @staticmethod
-    def generate_yolo_dataset_yaml(train_img_dir, val_img_dir, class_names=['rooftop'], save_path='dataset.yaml'):
-        """
-        Generates the standard dataset.yaml config file required to train custom YOLOv8.
+        Generates the standard dataset.yaml config file required to train custom YOLOv8
+        for a dataset laid out as images/{train,val} and labels/{train,val} under dataset_root.
         """
         yaml_content = f"""
-path: {os.path.abspath(os.path.dirname(train_img_dir))} # dataset root dir
-train: {os.path.basename(train_img_dir)} # train images
-val: {os.path.basename(val_img_dir)} # val images
+path: {os.path.abspath(dataset_root)} # dataset root dir
+train: images/train # train images
+val: images/val # val images
 
 # Classes
 names:
 """
         for idx, name in enumerate(class_names):
-            yaml_content += f"  {idx}: {name}\n"
-            
+            yaml_content += f"  {idx}: {name}" + chr(10)
+
         with open(save_path, 'w') as f:
             f.write(yaml_content.strip())
-            
+
         print(f"Generated YOLO config YAML at: {save_path}")
 
 if __name__ == "__main__":

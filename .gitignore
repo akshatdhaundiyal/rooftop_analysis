@@ -18,3 +18,4 @@ backend/output/
 backend/.env
 runs/
 backend/runs/
+*.pt

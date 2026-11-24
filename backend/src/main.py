@@ -42,6 +42,8 @@ def main():
     parser_train_yolo.add_argument('--epochs', type=int, default=2, help='Number of training epochs (default: 2)')
     parser_train_yolo.add_argument('--batch_size', type=int, default=2, help='Batch size (default: 2)')
     parser_train_yolo.add_argument('--imgsz', type=int, default=256, help='Resolution width/height (default: 256)')
+    parser_train_yolo.add_argument('--from_masks', type=str, default=None, help='Folder written by the tile command; polygon labels are generated from its masks')
+    parser_train_yolo.add_argument('--device', type=str, default=None, help="Training device, e.g. 'cpu' or '0' (default: auto)")
 
     # Subparser for inference
     parser_inference = subparsers.add_parser('predict', help='Predict Rooftop Boundaries on Aerial Image')
@@ -87,9 +89,11 @@ def main():
     elif args.command == 'train-yolo':
         train_yolo.main(
             dataset_yaml=args.dataset_yaml,
+            from_masks=args.from_masks,
             epochs=args.epochs,
             batch_size=args.batch_size,
-            imgsz=args.imgsz
+            imgsz=args.imgsz,
+            device=args.device
         )
         
     elif args.command == 'predict':
