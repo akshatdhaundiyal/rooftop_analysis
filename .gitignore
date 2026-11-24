@@ -13,3 +13,8 @@ wheels/
 backend/data/
 backend/checkpoints/
 backend/output/
+# Local secrets
+.env
+backend/.env
+runs/
+backend/runs/
