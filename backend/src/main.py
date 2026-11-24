@@ -3,6 +3,7 @@ import sys
 import train_unet
 import train_yolo
 import inference
+import tiling
 
 def main():
     parser = argparse.ArgumentParser(
@@ -11,6 +12,17 @@ def main():
     )
     
     subparsers = parser.add_subparsers(dest='command', help='Select workspace execution task')
+
+    # Subparser for cutting large tiles into training patches
+    parser_tile = subparsers.add_parser('tile', help='Cut large image/mask tiles into PNG training patches')
+    parser_tile.add_argument('--image_dir', type=str, required=True, help='Folder of large image tiles (GeoTIFF or PNG)')
+    parser_tile.add_argument('--mask_dir', type=str, required=True, help='Folder of matching mask tiles')
+    parser_tile.add_argument('--output_dir', type=str, required=True, help='Folder to write train/ val/ and patches.json into')
+    parser_tile.add_argument('--patch_size', type=int, default=512, help='Patch width/height in pixels (default: 512)')
+    parser_tile.add_argument('--stride', type=int, default=None, help='Step between patches (default: patch_size)')
+    parser_tile.add_argument('--val_fraction', type=float, default=0.2, help='Share of source tiles held out for validation (default: 0.2)')
+    parser_tile.add_argument('--max_empty_fraction', type=float, default=0.1, help='Largest share of kept patches that may contain no roof (default: 0.1)')
+    parser_tile.add_argument('--seed', type=int, default=0, help='Seed for the train/val split (default: 0)')
 
     # Subparser for training U-Net
     parser_train_unet = subparsers.add_parser('train-unet', help='Train PyTorch U-Net Model')
@@ -40,7 +52,22 @@ def main():
         parser.print_help()
         sys.exit(0)
 
-    if args.command == 'train-unet':
+    if args.command == 'tile':
+        try:
+            tiling.tile_dataset(
+                image_dir=args.image_dir,
+                mask_dir=args.mask_dir,
+                output_dir=args.output_dir,
+                patch_size=args.patch_size,
+                stride=args.stride,
+                val_fraction=args.val_fraction,
+                max_empty_fraction=args.max_empty_fraction,
+                seed=args.seed
+            )
+        except ValueError as error:
+            sys.exit(f"Error: {error}")
+
+    elif args.command == 'train-unet':
         train_unet.main(
             image_dir=args.image_dir,
             mask_dir=args.mask_dir,
