@@ -1,9 +1,11 @@
 import argparse
+import os
 import sys
 import train_unet
 import train_yolo
 import inference
 import tiling
+import defects
 
 def main():
     parser = argparse.ArgumentParser(
@@ -60,6 +62,16 @@ def main():
     parser_inference.add_argument('--anchor_lon', type=float, default=inference.ANCHOR_LON, help='Longitude of the image top-left when it has no georeference')
     parser_inference.add_argument('--deg_per_px', type=float, default=inference.DEG_PER_PX, help='Degrees per pixel when the image has no georeference')
 
+    # Subparser for Gemini defect labelling
+    parser_defects = subparsers.add_parser('label-defects', help='Label roof defects with Gemini (sends roof crops to Google)')
+    parser_defects.add_argument('--geojson', type=str, required=True, help='GeoJSON written by the predict command')
+    parser_defects.add_argument('--image_path', type=str, required=True, help='The image that predict was run on')
+    parser_defects.add_argument('--output', type=str, default=None, help='Where to write the labelled GeoJSON (default: <geojson>_defects.geojson)')
+    parser_defects.add_argument('--max_roofs', type=int, default=defects.DEFAULT_MAX_ROOFS, help='Most roofs to send, largest first (default: 25)')
+    parser_defects.add_argument('--model', type=str, default=None, help='Gemini model name (default: GEMINI_MODEL or ' + defects.DEFAULT_MODEL + ')')
+    parser_defects.add_argument('--categories', type=str, default=None, help='Comma-separated defect categories to use instead of the defaults')
+    parser_defects.add_argument('--force', action='store_true', help='Send every roof again, even ones that already have labels')
+
     args = parser.parse_args()
 
     if not args.command:
@@ -77,6 +89,22 @@ def main():
                 val_fraction=args.val_fraction,
                 max_empty_fraction=args.max_empty_fraction,
                 seed=args.seed
+            )
+        except ValueError as error:
+            sys.exit(f"Error: {error}")
+
+    elif args.command == 'label-defects':
+        output = args.output or os.path.splitext(args.geojson)[0] + '_defects.geojson'
+        categories = [c.strip() for c in args.categories.split(',') if c.strip()] if args.categories else None
+        try:
+            defects.label_defects(
+                geojson_path=args.geojson,
+                image_path=args.image_path,
+                output_path=output,
+                max_roofs=args.max_roofs,
+                model=args.model,
+                categories=categories,
+                force=args.force
             )
         except ValueError as error:
             sys.exit(f"Error: {error}")
