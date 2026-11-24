@@ -16,29 +16,30 @@ class YOLORooftopDetector:
         """
         Runs YOLOv8 instance segmentation model on the image.
         Returns:
-            boxes: Array of bounding boxes [x1, y1, x2, y2, confidence]
+            boxes: Array of bounding boxes [x1, y1, x2, y2, confidence, class_id]
             masks: List of polygon contours (numpy arrays of shape [N, 2] in pixel coords)
+            scores: Instance confidence for each entry of masks, in the same order
         """
         results = self.model(image_path, conf=conf_threshold)
         result = results[0]
-        
+
         boxes = []
         masks = []
-        
+        scores = []
+
         if result.boxes is not None:
-            boxes = result.boxes.data.cpu().numpy() # [x1, y1, x2, y2, confidence, class_id]
-            
+            boxes = result.boxes.data.cpu().numpy()
+
         if result.masks is not None:
-            # Get normalized polygon segments
-            polygon_segments = result.masks.xyn
-            # Convert to absolute pixel coordinates
             img_h, img_w = result.orig_shape
-            for seg in polygon_segments:
+            instance_scores = result.boxes.conf.cpu().numpy()
+            for seg, score in zip(result.masks.xyn, instance_scores):
                 if len(seg) > 0:
                     pixel_coords = seg * np.array([img_w, img_h])
                     masks.append(pixel_coords.astype(np.int32))
-                    
-        return boxes, masks
+                    scores.append(float(score))
+
+        return boxes, masks, scores
 
     @staticmethod
     def generate_yolo_dataset_yaml(dataset_root, class_names=['rooftop'], save_path='dataset.yaml'):

@@ -51,6 +51,14 @@ def main():
     parser_inference.add_argument('--model_path', type=str, required=True, help='Path to saved weight checkpoint (.pth or .pt)')
     parser_inference.add_argument('--image_path', type=str, required=True, help='Path to test aerial image')
     parser_inference.add_argument('--output_dir', type=str, default='output', help='Folder path to save visual outputs')
+    parser_inference.add_argument('--threshold', type=float, default=0.5, help='U-Net mask probability threshold (default: 0.5)')
+    parser_inference.add_argument('--conf', type=float, default=0.25, help='YOLO minimum instance confidence (default: 0.25)')
+    parser_inference.add_argument('--img_size', type=int, default=256, help='U-Net input resolution; match the training size (default: 256)')
+    parser_inference.add_argument('--simplify', type=float, default=inference.DEFAULT_SIMPLIFY_FRACTION, help='Outline simplification tolerance as a fraction of perimeter; 0 keeps every traced vertex (default: 0.01)')
+    parser_inference.add_argument('--min_area', type=float, default=inference.DEFAULT_MIN_AREA, help='Drop roofs smaller than this many square pixels (default: 50)')
+    parser_inference.add_argument('--anchor_lat', type=float, default=inference.ANCHOR_LAT, help='Latitude of the image top-left when it has no georeference')
+    parser_inference.add_argument('--anchor_lon', type=float, default=inference.ANCHOR_LON, help='Longitude of the image top-left when it has no georeference')
+    parser_inference.add_argument('--deg_per_px', type=float, default=inference.DEG_PER_PX, help='Degrees per pixel when the image has no georeference')
 
     args = parser.parse_args()
 
@@ -97,18 +105,23 @@ def main():
         )
         
     elif args.command == 'predict':
-        if args.model_type == 'unet':
-            inference.run_unet_inference(
-                model_path=args.model_path,
-                image_path=args.image_path,
-                output_dir=args.output_dir
-            )
-        else:
-            inference.run_yolo_inference(
-                model_path=args.model_path,
-                image_path=args.image_path,
-                output_dir=args.output_dir
-            )
+        shared = dict(
+            model_path=args.model_path,
+            image_path=args.image_path,
+            output_dir=args.output_dir,
+            simplify_fraction=args.simplify,
+            min_area=args.min_area,
+            anchor_lat=args.anchor_lat,
+            anchor_lon=args.anchor_lon,
+            deg_per_px=args.deg_per_px
+        )
+        try:
+            if args.model_type == 'unet':
+                inference.run_unet_inference(threshold=args.threshold, img_size=args.img_size, **shared)
+            else:
+                inference.run_yolo_inference(conf=args.conf, **shared)
+        except ValueError as error:
+            sys.exit(f"Error: {error}")
 
 if __name__ == "__main__":
     main()
