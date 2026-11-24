@@ -31,6 +31,10 @@ def main():
     parser_train_unet.add_argument('--epochs', type=int, default=3, help='Number of epochs to train (default: 3)')
     parser_train_unet.add_argument('--batch_size', type=int, default=2, help='Batch size (default: 2)')
     parser_train_unet.add_argument('--lr', type=float, default=1e-3, help='Learning rate (default: 1e-3)')
+    parser_train_unet.add_argument('--data_dir', type=str, default=None, help='Folder written by the tile command (holds train/ and val/)')
+    parser_train_unet.add_argument('--img_size', type=int, default=256, help='Training resolution width/height (default: 256)')
+    parser_train_unet.add_argument('--seed', type=int, default=0, help='Seed for data generation, splitting and weights (default: 0)')
+    parser_train_unet.add_argument('--val_fraction', type=float, default=0.2, help='Share of --image_dir held out for validation (default: 0.2)')
 
     # Subparser for training YOLOv8
     parser_train_yolo = subparsers.add_parser('train-yolo', help='Train Ultralytics YOLOv8 Segmentation Model')
@@ -71,9 +75,13 @@ def main():
         train_unet.main(
             image_dir=args.image_dir,
             mask_dir=args.mask_dir,
+            data_dir=args.data_dir,
             epochs=args.epochs,
             batch_size=args.batch_size,
-            lr=args.lr
+            lr=args.lr,
+            img_size=args.img_size,
+            seed=args.seed,
+            val_fraction=args.val_fraction
         )
         
     elif args.command == 'train-yolo':

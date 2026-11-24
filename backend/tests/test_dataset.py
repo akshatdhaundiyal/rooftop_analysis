@@ -90,3 +90,17 @@ def test_train_transform_returns_binary_mask_of_requested_size(tmp_path):
     assert tuple(image.shape[-2:]) == (48, 48)
     assert tuple(mask.shape[-2:]) == (48, 48)
     assert set(np.unique(mask.numpy())) <= {0.0, 1.0}
+
+
+def test_mask_stays_two_dimensional_when_imread_adds_a_channel_axis(tmp_path, monkeypatch):
+    # ultralytics replaces cv2.imread and returns grayscale images as HxWx1
+    real_imread = cv2.imread
+
+    def channel_axis_imread(path, flags=cv2.IMREAD_COLOR):
+        image = real_imread(path, flags)
+        return image[:, :, None] if image is not None and image.ndim == 2 else image
+
+    monkeypatch.setattr(cv2, "imread", channel_axis_imread)
+    _write_pair(tmp_path, "a", _mask(255))
+    _, mask = _loader(tmp_path, transform=get_train_transforms(32))[0]
+    assert mask.ndim == 2

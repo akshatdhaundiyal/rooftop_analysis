@@ -62,6 +62,9 @@ class RooftopDataset(Dataset):
         mask = cv2.imread(mask_path, cv2.IMREAD_GRAYSCALE)
         if mask is None:
             raise ValueError(f"Cannot decode mask: {mask_path}")
+        if mask.ndim == 3:
+            # some imread replacements (ultralytics) return grayscale as HxWx1
+            mask = mask[:, :, 0]
         mask = load_binary_mask(mask)
 
         # Apply Albumentations transformation (synchronously transforms image and mask)
