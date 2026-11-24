@@ -1,13 +1,8 @@
 <script setup lang="ts">
 import { ref, onMounted, watch, onUnmounted } from 'vue'
-
-interface Polygon {
-  id: number
-  points: [number, number][]
-  isPreset?: boolean
-  label?: string
-  areaScale?: number
-}
+import type { Polygon, ImageInfo } from '~/utils/types'
+import { pointInPolygon, removeVertex } from '~/utils/geometry'
+import { detectRoofs } from '~/utils/detection'
 
 const props = defineProps<{
   presetImage: string
@@ -23,12 +18,14 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'update:polygons', val: Polygon[]): void
   (e: 'select-polygon', id: number | null): void
-  (e: 'custom-upload-complete', polygons: Polygon[]): void
+  (e: 'detected', polygons: Polygon[]): void
+  (e: 'image-loaded', info: ImageInfo): void
 }>()
 
 const canvasRef = ref<HTMLCanvasElement | null>(null)
 const containerRef = ref<HTMLDivElement | null>(null)
 const uploadedImage = ref<string | null>(null)
+let imageName = ''
 
 // Zoom & Pan state
 const zoom = ref(1)
@@ -46,11 +43,14 @@ const draggingVertex = ref<{ polyId: number; vertIndex: number } | null>(null)
 // Image object
 const img = typeof window !== 'undefined' ? new Image() : null as any as HTMLImageElement
 const imgLoaded = ref(false)
+const noRoofsFound = ref(false)
 
 // Set up image load listener
 if (img) {
   img.onload = () => {
     imgLoaded.value = true
+    noRoofsFound.value = false
+    emit('image-loaded', { name: imageName, width: img.naturalWidth, height: img.naturalHeight })
     resetZoomAndCenter()
     redraw()
   }
@@ -92,16 +92,18 @@ function triggerUpload() {
 
 function handleFileUpload(event: Event) {
   const target = event.target as HTMLInputElement
-  if (target.files && target.files[0] && img) {
+  const file = target.files?.[0]
+  if (file && img) {
     const reader = new FileReader()
     reader.onload = (e) => {
       if (e.target?.result) {
         uploadedImage.value = e.target.result as string
+        imageName = file.name
         imgLoaded.value = false
         img.src = uploadedImage.value
       }
     }
-    reader.readAsDataURL(target.files[0])
+    reader.readAsDataURL(file)
   }
 }
 
@@ -109,6 +111,7 @@ function handleFileUpload(event: Event) {
 watch(() => props.presetImage, (newVal) => {
   if (newVal && img) {
     uploadedImage.value = null
+    imageName = newVal.split('/').pop() || newVal
     imgLoaded.value = false
     img.src = newVal
   }
@@ -165,7 +168,9 @@ function redraw() {
       ctx.lineWidth = isSelected ? 3 : 1.5
       ctx.stroke()
     } else {
-      // YOLO Mode: Bounding Boxes (Object Detection)
+      // YOLO Mode: Instance Segmentation (per-roof outline, box and label)
+      ctx.fillStyle = isSelected ? 'rgba(244, 63, 94, 0.25)' : 'rgba(59, 130, 246, 0.2)'
+      ctx.fill()
       ctx.strokeStyle = isSelected ? '#f43f5e' : '#3b82f6'
       ctx.lineWidth = isSelected ? 3 : 2
       ctx.stroke()
@@ -188,7 +193,8 @@ function redraw() {
       // Draw YOLO Label Tag
       ctx.fillStyle = isSelected ? '#f43f5e' : '#3b82f6'
       ctx.font = 'bold 11px sans-serif'
-      const labelText = `${poly.label || 'rooftop'} : 94%`
+      const name = poly.label || 'rooftop'
+      const labelText = poly.confidence === undefined ? name : `${name} : ${Math.round(poly.confidence * 100)}%`
       const textWidth = ctx.measureText(labelText).width
       ctx.fillRect(cMinX - 4, cMinY - 20, textWidth + 8, 16)
       ctx.fillStyle = '#0f172a'
@@ -330,7 +336,6 @@ function applyActivationFilter(ctx: CanvasRenderingContext2D, canvas: HTMLCanvas
       // High pass color mapping
       if (intensity > 130) {
         output[i] = 16   // Dark base
-        output[output.length - i - 1] = 255 // Flip
         output[i + 1] = intensity * 1.2    // High green
         output[i + 2] = 255                // Glowing blue-cyan
         output[i + 3] = 220
@@ -399,7 +404,17 @@ function handleMouseDown(e: MouseEvent) {
     return
   }
 
-  // 2. Editing Mode: Drag Vertex
+  // 2. Editing Mode: right-click a vertex of the selected roof to delete it, left-drag to move it
+  if (e.button === 2 && hoveredVertex.value) {
+    const { polyId, vertIndex } = hoveredVertex.value
+    hoveredVertex.value = null
+    emit('update:polygons', props.polygons.map(poly =>
+      poly.id === polyId ? { ...poly, points: removeVertex(poly.points, vertIndex) } : poly
+    ))
+    redraw()
+    return
+  }
+
   if (hoveredVertex.value) {
     draggingVertex.value = { ...hoveredVertex.value }
     return
@@ -410,7 +425,7 @@ function handleMouseDown(e: MouseEvent) {
     let clickedPolyId: number | null = null
     // Search in reverse order to select top-most polygon
     for (let i = props.polygons.length - 1; i >= 0; i--) {
-      if (isPointInPolygon(imgCoords, props.polygons[i].points)) {
+      if (pointInPolygon(imgCoords, props.polygons[i].points)) {
         clickedPolyId = props.polygons[i].id
         break
       }
@@ -506,19 +521,6 @@ function handleWheel(e: WheelEvent) {
   redraw()
 }
 
-// Ray-casting algorithm to detect if mouse click is inside a polygon path
-function isPointInPolygon(point: [number, number], vs: [number, number][]): boolean {
-  const x = point[0], y = point[1]
-  let inside = false
-  for (let i = 0, j = vs.length - 1; i < vs.length; j = i++) {
-    const xi = vs[i][0], yi = vs[i][1]
-    const xj = vs[j][0], yj = vs[j][1]
-    const intersect = ((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi)
-    if (intersect) inside = !inside
-  }
-  return inside
-}
-
 // Finalize Drawing
 function finishDrawing() {
   if (currentPoints.value.length < 3) {
@@ -530,7 +532,6 @@ function finishDrawing() {
   const newPoly: Polygon = {
     id: Date.now(),
     points: currentPoints.value,
-    isPreset: false,
     label: 'custom_roof'
   }
 
@@ -540,142 +541,34 @@ function finishDrawing() {
   redraw()
 }
 
-// Client-Side AI-like roof boundary approximations for uploaded images
-// Uses a canvas Sobel filter, thresholding, and basic recursive contour tracer!
-function runClientSideDetector() {
-  if (!canvasRef.value || !imgLoaded.value) return
-  const canvas = canvasRef.value
-  const ctx = canvas.getContext('2d')
+// Reads the full-resolution pixels from an off-screen canvas, so detection does not depend on zoom or pan.
+function runDetection() {
+  if (!imgLoaded.value || !img) return
+  const offscreen = document.createElement('canvas')
+  offscreen.width = img.naturalWidth
+  offscreen.height = img.naturalHeight
+  const ctx = offscreen.getContext('2d')
   if (!ctx) return
+  ctx.drawImage(img, 0, 0)
 
-  // Temporarily draw image and get pixels
-  ctx.clearRect(0, 0, canvas.width, canvas.height)
-  ctx.drawImage(img, 0, 0, img.width, img.height)
-  
   let imgData: ImageData
   try {
-    imgData = ctx.getImageData(0, 0, img.width, img.height)
+    imgData = ctx.getImageData(0, 0, offscreen.width, offscreen.height)
   } catch (e) {
     return
   }
 
-  const w = imgData.width
-  const h = imgData.height
-  const data = imgData.data
-
-  // 1. Grayscale
-  const gray = new Float32Array(w * h)
-  for (let i = 0; i < data.length; i += 4) {
-    gray[i / 4] = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]
-  }
-
-  // 2. Sobel Gradients & Thresholding
-  const threshold = 35
-  const edge = new Uint8Array(w * h)
-  for (let y = 1; y < h - 1; y++) {
-    for (let x = 1; x < w - 1; x++) {
-      const idx = y * w + x
-      const gx = 
-        -1 * gray[idx - w - 1] + 1 * gray[idx - w + 1] +
-        -2 * gray[idx - 1]     + 2 * gray[idx + 1] +
-        -1 * gray[idx + w - 1] + 1 * gray[idx + w + 1]
-        
-      const gy = 
-        -1 * gray[idx - w - 1] - 2 * gray[idx - w] - 1 * gray[idx - w + 1] +
-        1 * gray[idx + w - 1] + 2 * gray[idx + w] + 1 * gray[idx + w + 1]
-
-      const mag = Math.sqrt(gx * gx + gy * gy)
-      edge[idx] = mag > threshold ? 255 : 0
-    }
-  }
-
-  // 3. Grid-based roof detector (approximate square/rectangular roofs based on edge densities)
-  const detectedPolys: Polygon[] = []
-  const blockSize = Math.floor(Math.min(w, h) / 10) // Divide image into grid
-  let polyCount = 0
-
-  for (let by = 1; by < 9; by++) {
-    for (let bx = 1; bx < 9; bx++) {
-      const xStart = bx * blockSize
-      const yStart = by * blockSize
-      
-      // Calculate average intensity inside block to detect building roofs (usually red, white, grey roofs contrast with dark asphalt/green trees)
-      let sumR = 0, sumG = 0, sumB = 0, count = 0
-      for (let y = yStart + 5; y < yStart + blockSize - 5; y++) {
-        for (let x = xStart + 5; x < xStart + blockSize - 5; x++) {
-          const idx = (y * w + x) * 4
-          sumR += data[idx]
-          sumG += data[idx+1]
-          sumB += data[idx+2]
-          count++
-        }
-      }
-      
-      const avgR = sumR / count
-      const avgG = sumG / count
-      const avgB = sumB / count
-      const isRedRoof = avgR > 130 && avgG < 140 && avgB < 140
-      const isBrightRoof = avgR > 150 && avgG > 150 && avgB > 150
-      
-      if ((isRedRoof || isBrightRoof) && polyCount < 6) {
-        // Generate a slightly jittered rectangle polygon simulating U-Net / YOLO segmented boundary
-        const jitter = () => (Math.random() - 0.5) * 6
-        const x1 = xStart + 8 + jitter()
-        const y1 = yStart + 8 + jitter()
-        const x2 = xStart + blockSize - 8 + jitter()
-        const y2 = yStart + blockSize - 8 + jitter()
-        
-        detectedPolys.push({
-          id: Date.now() + polyCount,
-          points: [
-            [x1, y1],
-            [x2, y1],
-            [x2, y2],
-            [x1, y2]
-          ],
-          label: 'custom_roof',
-          isPreset: false
-        })
-        polyCount++
-      }
-    }
-  }
-
-  // Fallback: If no roofs were detected, generate 2 default mock bounding boxes around the center
-  if (detectedPolys.length === 0) {
-    detectedPolys.push({
-      id: Date.now() + 1,
-      points: [
-        [w * 0.2, h * 0.25],
-        [w * 0.45, h * 0.25],
-        [w * 0.45, h * 0.55],
-        [w * 0.2, h * 0.55]
-      ],
-      label: 'roof_A',
-      isPreset: false
-    })
-    detectedPolys.push({
-      id: Date.now() + 2,
-      points: [
-        [w * 0.55, h * 0.35],
-        [w * 0.8, h * 0.35],
-        [w * 0.8, h * 0.7],
-        [w * 0.55, h * 0.7]
-      ],
-      label: 'roof_B',
-      isPreset: false
-    })
-  }
-
-  emit('custom-upload-complete', detectedPolys)
-  resetZoomAndCenter()
-  redraw()
+  const detected = detectRoofs(imgData.data, imgData.width, imgData.height)
+  noRoofsFound.value = detected.length === 0
+  emit('detected', detected)
 }
 
-// Watch for scan completion to run client-side detection on custom uploads!
+// Run detection when the scan animation completes.
 watch(() => props.isScanning, (scanning) => {
-  if (!scanning && uploadedImage.value && props.scanProgress >= 100) {
-    runClientSideDetector()
+  if (scanning) {
+    noRoofsFound.value = false
+  } else if (props.scanProgress >= 100) {
+    runDetection()
   }
 })
 
@@ -743,6 +636,10 @@ onUnmounted(() => {
       
       <!-- Scan overlay -->
       <div v-if="isScanning" class="scanning-line"></div>
+
+      <div v-if="noRoofsFound && polygons.length === 0 && !isScanning" class="no-roofs-message">
+        No roofs found in this image.
+      </div>
     </div>
   </div>
 </template>
@@ -753,4 +650,19 @@ onUnmounted(() => {
 .gap-2 { gap: 0.5rem; }
 .gap-4 { gap: 1rem; }
 .hidden { display: none; }
+
+.no-roofs-message {
+  position: absolute;
+  left: 50%;
+  top: 1.5rem;
+  transform: translateX(-50%);
+  padding: 0.5rem 1rem;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid var(--border-color);
+  color: var(--text-primary);
+  font-size: 0.75rem;
+  font-weight: 600;
+  pointer-events: none;
+}
 </style>

@@ -4,15 +4,7 @@ import SatelliteCanvas from './components/SatelliteCanvas.vue'
 import MetricsPanel from './components/MetricsPanel.vue'
 import ModelVisualizer from './components/ModelVisualizer.vue'
 import ExportPanel from './components/ExportPanel.vue'
-
-// Custom interface for polygon roofs
-interface Polygon {
-  id: number
-  points: [number, number][]
-  isPreset?: boolean
-  label?: string
-  areaScale?: number
-}
+import type { Polygon, ImageInfo } from '~/utils/types'
 
 // Preset assets URLs
 const PRESETS = [
@@ -21,83 +13,15 @@ const PRESETS = [
   { id: 'industrial', label: 'Industrial Complex', url: '/presets/industrial.png' }
 ]
 
-// Default pre-annotated polygons for the presets
-const PRESET_POLYGONS: Record<string, Polygon[]> = {
-  suburban: [
-    {
-      id: 1,
-      points: [[130, 90], [215, 90], [215, 175], [130, 175]],
-      label: 'roof_gable_1',
-      isPreset: true
-    },
-    {
-      id: 2,
-      points: [[285, 110], [365, 110], [365, 190], [285, 190]],
-      label: 'roof_hip_2',
-      isPreset: true
-    },
-    {
-      id: 3,
-      points: [[155, 250], [225, 250], [225, 320], [155, 320]],
-      label: 'roof_flat_3',
-      isPreset: true
-    },
-    {
-      id: 4,
-      points: [[305, 270], [385, 270], [385, 350], [305, 350]],
-      label: 'roof_gable_4',
-      isPreset: true
-    }
-  ],
-  urban: [
-    {
-      id: 5,
-      points: [[90, 110], [210, 110], [210, 230], [90, 230]],
-      label: 'block_flat_A',
-      isPreset: true
-    },
-    {
-      id: 6,
-      points: [[270, 130], [410, 130], [410, 270], [270, 270]],
-      label: 'block_flat_B',
-      isPreset: true
-    },
-    {
-      id: 7,
-      points: [[130, 310], [195, 310], [195, 410], [130, 410]],
-      label: 'block_flat_C',
-      isPreset: true
-    },
-    {
-      id: 8,
-      points: [[250, 330], [370, 330], [370, 430], [250, 430]],
-      label: 'block_flat_D',
-      isPreset: true
-    }
-  ],
-  industrial: [
-    {
-      id: 9,
-      points: [[70, 90], [210, 90], [210, 390], [70, 390]],
-      label: 'warehouse_pitched_A',
-      isPreset: true
-    },
-    {
-      id: 10,
-      points: [[270, 90], [430, 90], [430, 390], [270, 390]],
-      label: 'warehouse_pitched_B',
-      isPreset: true
-    }
-  ]
-}
-
 // State variables
 const activeModel = ref<'unet' | 'yolo'>('unet')
 const selectedPreset = ref(PRESETS[0])
 const polygons = ref<Polygon[]>([])
 const selectedPolygonId = ref<number | null>(null)
+const pixelScale = ref(4.5) // pixels per metre
+const imageInfo = ref<ImageInfo | null>(null)
 
-// Scanning and inference simulation
+// Scan progress indicator; the canvas runs detection when it completes
 const isScanning = ref(false)
 const scanProgress = ref(0)
 const drawingMode = ref(false)
@@ -110,7 +34,7 @@ watch(selectedPreset, () => {
   drawingMode.value = false
 }, { immediate: true })
 
-// Simulate deep learning model scanning sweep
+// Sweep the scan line over the image, then the canvas traces roofs from its pixels
 function startDetectionScan() {
   if (isScanning.value) return
   
@@ -125,15 +49,19 @@ function startDetectionScan() {
     if (scanProgress.value >= 100) {
       clearInterval(interval)
       isScanning.value = false
-      
-      // Load pre-annotated boundaries for the selected preset scene
-      polygons.value = JSON.parse(JSON.stringify(PRESET_POLYGONS[selectedPreset.value.id] || []))
     }
   }, 80)
 }
 
-function handleCustomUploadComplete(detectedPolys: Polygon[]) {
+function handleDetected(detectedPolys: Polygon[]) {
   polygons.value = detectedPolys
+}
+
+function handleGeoJsonImport(payload: { polygons: Polygon[]; pixelScale: number | null }) {
+  polygons.value = payload.polygons
+  selectedPolygonId.value = null
+  drawingMode.value = false
+  if (payload.pixelScale !== null) pixelScale.value = payload.pixelScale
 }
 
 // Polygon interaction handlers
@@ -192,7 +120,7 @@ function clearAllPolygons() {
                 :class="{ active: activeModel === 'yolo' }"
                 @click="activeModel = 'yolo'"
               >
-                YOLOv8 BBox
+                YOLOv8 Instance
               </button>
             </div>
           </div>
@@ -215,7 +143,8 @@ function clearAllPolygons() {
           :active-layer="activeLayer"
           @update:polygons="polygons = $event"
           @select-polygon="selectedPolygonId = $event"
-          @custom-upload-complete="handleCustomUploadComplete"
+          @detected="handleDetected"
+          @image-loaded="imageInfo = $event"
         />
 
         <!-- Controls Toolbar -->
@@ -269,10 +198,13 @@ function clearAllPolygons() {
         <MetricsPanel 
           :polygons="polygons"
           :selected-polygon-id="selectedPolygonId"
+          v-model:pixel-scale="pixelScale"
         />
 
         <ExportPanel 
           :polygons="polygons"
+          :image-info="imageInfo"
+          @import-geojson="handleGeoJsonImport"
         />
       </div>
     </main>
