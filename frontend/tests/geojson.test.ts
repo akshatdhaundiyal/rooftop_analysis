@@ -104,3 +104,15 @@ describe('parseGeoJson', () => {
     expect(result.polygons).toEqual([])
   })
 })
+
+describe('parseGeoJson defect shape', () => {
+  it('keeps well-formed defects and drops a defects list with a malformed entry', () => {
+    const good = [{ category: 'debris', severity: 'low', note: 'leaves' }]
+    const result = ok(parseGeoJson(collection([
+      feature(1, squareA, { defects: good }),
+      feature(2, squareA, { defects: [null, { category: 'debris' }] })
+    ]), displayed))
+    expect(result.polygons[0].defects).toEqual(good)
+    expect(result.polygons[1].defects).toBeUndefined()
+  })
+})

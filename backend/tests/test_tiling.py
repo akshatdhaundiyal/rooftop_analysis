@@ -125,3 +125,12 @@ def test_image_without_mask_stops_with_file_named(tmp_path):
     _write_tif(tmp_path / "images" / "lonely.tif", np.zeros((64, 64, 3), np.uint8))
     with pytest.raises(ValueError, match="lonely.tif"):
         _run(tmp_path, tmp_path / "out")
+
+
+def test_tiling_into_a_non_empty_output_folder_is_refused(tmp_path):
+    for stem in ["a", "b", "c", "d"]:
+        _tile(tmp_path, stem)
+    out = tmp_path / "out"
+    _run(tmp_path, out, val_fraction=0.25, seed=1)
+    with pytest.raises(ValueError, match="already holds patches"):
+        _run(tmp_path, out, val_fraction=0.25, seed=2)

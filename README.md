@@ -116,7 +116,7 @@ Put your key in `backend/.env` (never committed), then label the roofs in a `pre
 cp .env.example .env
 uv run src/main.py label-defects --geojson output/output_boundaries.geojson --image_path data/synthetic/unet/images/scene_000.png --max_roofs 3
 ```
-The labelled file is written next to the input as `output_boundaries_defects.geojson`. Details and the privacy note are in `docs/design_docs/07_defect_labelling.md`.
+The labelled file is written next to the input as `output_boundaries_defects.geojson`. To resume an interrupted run without sending labelled roofs again, pass that file back as `--geojson`. Details and the privacy note are in `docs/design_docs/07_defect_labelling.md`.
 
 ---
 

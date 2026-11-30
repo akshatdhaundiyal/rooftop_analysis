@@ -70,6 +70,11 @@ def tile_dataset(image_dir, mask_dir, output_dir, patch_size=512, stride=None,
     pairs = {os.path.splitext(img)[0]: (img, msk) for img, msk in pair_by_stem(image_dir, mask_dir)}
     split_of = _split_tiles(list(pairs), val_fraction, rng)
 
+    for split in ('train', 'val'):
+        existing = os.path.join(output_dir, split)
+        if any(files for _, _, files in os.walk(existing)):
+            raise ValueError(f"{existing} already holds patches; choose an empty output folder or delete it first")
+
     candidates = {"train": [], "val": []}
     dropped = {}
     for stem, (image_name, mask_name) in sorted(pairs.items()):
@@ -89,6 +94,10 @@ def tile_dataset(image_dir, mask_dir, output_dir, patch_size=512, stride=None,
         roofed = [item for item in items if item[3]]
         empty = [item for item in items if not item[3]]
         kept[split] = sorted(roofed + _select_empty_patches(len(roofed), empty, max_empty_fraction, rng))
+
+    if val_fraction > 0 and not kept['val']:
+        print('Warning: no validation patches were written (too few source tiles, or every validation patch was roof-free); '
+              'training with --data_dir will need a validation set')
 
     manifest = []
     open_sources = {}

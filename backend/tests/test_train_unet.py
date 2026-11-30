@@ -91,3 +91,13 @@ def test_split_dataset_holds_out_validation_without_overlap(tmp_path):
     assert len(val) == 1
     assert len(train) == 4
     assert not set(train.indices) & set(val.indices)
+
+
+def test_presplit_without_validation_patches_is_refused(tmp_path):
+    for split in ("train", "val"):
+        (tmp_path / split / "images").mkdir(parents=True)
+        (tmp_path / split / "masks").mkdir(parents=True)
+    cv2.imwrite(str(tmp_path / "train" / "images" / "a.png"), np.zeros((16, 16, 3), np.uint8))
+    cv2.imwrite(str(tmp_path / "train" / "masks" / "a.png"), np.zeros((16, 16), np.uint8))
+    with pytest.raises(ValueError, match="val"):
+        train_unet.load_presplit(str(tmp_path), 16)

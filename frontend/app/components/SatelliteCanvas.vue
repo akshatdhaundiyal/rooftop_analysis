@@ -243,8 +243,8 @@ function redraw() {
   // 4. Highlight hovered vertex
   if (hoveredVertex.value) {
     const poly = props.polygons.find(p => p.id === hoveredVertex.value?.polyId)
-    if (poly) {
-      const pt = poly.points[hoveredVertex.value.vertIndex]
+    const pt = poly?.points[hoveredVertex.value.vertIndex]
+    if (pt) {
       const [cx, cy] = toCanvasCoords(pt[0], pt[1])
       ctx.beginPath()
       ctx.arc(cx, cy, 8, 0, Math.PI * 2)

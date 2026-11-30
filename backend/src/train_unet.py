@@ -125,6 +125,9 @@ def load_presplit(data_dir, img_size):
         os.path.join(data_dir, 'val', 'masks'),
         transform=get_val_transforms(img_size),
     )
+    for name, dataset in (('train', train), ('val', val)):
+        if len(dataset) == 0:
+            raise ValueError(f"No {name} patches in {os.path.join(data_dir, name)}; the tile command needs at least two source tiles to make a validation set")
     return train, val
 
 

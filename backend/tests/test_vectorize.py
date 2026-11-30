@@ -104,10 +104,14 @@ def test_manifest_georeference_matches_rasterio_and_reports_gsd(tmp_path):
 
     roof = {"points": np.array([[0, 0], [10, 0], [10, 10]]), "confidence": 0.5, "area_px": 50.0}
     collection = build_geojson([roof], "tile_x0_y0.png", 32, 32, georef, "unet")
-    lon, lat = collection["features"][0]["geometry"]["coordinates"][0][0]
-    expected_lon, expected_lat = rasterio.warp.transform("EPSG:2193", "EPSG:4326", [1568310.0], [5177895.0])
-    assert lon == pytest.approx(expected_lon[0], abs=1e-7)
-    assert lat == pytest.approx(expected_lat[0], abs=1e-7)
+    ring = collection["features"][0]["geometry"]["coordinates"][0]
+    eastings = [1568310.0, 1568310.0 + 10 * 0.075, 1568310.0 + 10 * 0.075]
+    northings = [5177895.0, 5177895.0, 5177895.0 - 10 * 0.075]
+    expected_lons, expected_lats = rasterio.warp.transform("EPSG:2193", "EPSG:4326", eastings, northings)
+    for (lon, lat), expected_lon, expected_lat in zip(ring, expected_lons, expected_lats):
+        assert lon == pytest.approx(expected_lon, abs=1e-7)
+        assert lat == pytest.approx(expected_lat, abs=1e-7)
+    lon, lat = ring[0]
     assert 172 < lon < 173 and -44 < lat < -43  # longitude and latitude are not swapped
     meta = collection["rooftop_meta"]
     assert meta["gsd_m_per_px"] == pytest.approx(0.075)

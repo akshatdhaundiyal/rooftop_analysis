@@ -38,7 +38,7 @@ source image ──────────────────────�
 3.  **Crop.** Each roof is cut out with a margin of 25% of its longer side around its bounding box, then enlarged so the short side is at least 512 pixels. At 7.5 cm per pixel a house roof is about 150 pixels across, so the enlargement is what gives the model enough detail to look at.
 4.  **Ask Gemini.** The call goes through the `google-genai` SDK with a JSON response schema. The model comes from `--model`, then `GEMINI_MODEL`, then the built-in default; model names change, so check Google's models page when a name stops working.
 5.  **Check the answer.** A defect whose category is outside the configured list, or whose severity is not low, medium or high, makes that roof `failed`. A failure on one roof is recorded and the run moves on.
-6.  **Save as it goes.** The output file is rewritten after every roof, so an interrupted run keeps its progress.
+6.  **Save as it goes.** The output file is rewritten after every roof, so an interrupted run keeps its progress. The write goes to a temporary file that then replaces the output, so an interruption never leaves a half-written file. To resume, run the command again with the output file as `--geojson`: roofs that already have labels are skipped and failed roofs are sent again.
 
 ---
 

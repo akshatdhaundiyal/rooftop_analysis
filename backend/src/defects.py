@@ -137,8 +137,10 @@ def _eligible(properties, force):
 
 
 def _write(collection, path):
-    with open(path, 'w') as handle:
+    temporary = path + '.tmp'
+    with open(temporary, 'w') as handle:
         json.dump(collection, handle, indent=2)
+    os.replace(temporary, path)
 
 
 def label_defects(geojson_path, image_path, output_path, max_roofs=DEFAULT_MAX_ROOFS, model=None,
@@ -146,6 +148,7 @@ def label_defects(geojson_path, image_path, output_path, max_roofs=DEFAULT_MAX_R
     """
     Add Gemini defect labels to the roofs of a predict output and write the result to output_path.
     The output is rewritten after every roof so an interrupted run keeps its progress.
+    To resume, run again with that output file as geojson_path: labelled roofs are skipped.
     """
     key = load_api_key()
     if not key:

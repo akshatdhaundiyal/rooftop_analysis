@@ -100,3 +100,19 @@ def test_training_failure_propagates(monkeypatch, tmp_path):
     yaml_file.write_text("path: .\n")
     with pytest.raises(RuntimeError, match="training exploded"):
         train_yolo.main(dataset_yaml=str(yaml_file), epochs=1)
+
+
+def test_rebuilding_a_dataset_drops_files_from_the_previous_build(tmp_path):
+    out = tmp_path / "dataset"
+    first = {
+        "train": _write_split(tmp_path / "first_train", ["old_a", "old_b"]),
+        "val": _write_split(tmp_path / "first_val", ["old_c"]),
+    }
+    build_yolo_dataset(first, str(out))
+    second = {
+        "train": _write_split(tmp_path / "second_train", ["new_a"]),
+        "val": _write_split(tmp_path / "second_val", ["new_b"]),
+    }
+    build_yolo_dataset(second, str(out))
+    assert sorted(os.listdir(out / "images" / "train")) == ["new_a.png"]
+    assert sorted(os.listdir(out / "labels" / "val")) == ["new_b.txt"]

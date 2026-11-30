@@ -7,6 +7,7 @@ import { parseGeoJson } from '~/utils/geojson'
 const props = defineProps<{
   polygons: Polygon[]
   imageInfo: ImageInfo | null
+  isScanning: boolean
 }>()
 
 const emit = defineEmits<{
@@ -75,7 +76,7 @@ function exportCOCOJSON() {
     </p>
 
     <div class="flex flex-col gap-3 mb-4">
-      <button class="btn btn-secondary" @click="importInput?.click()">
+      <button class="btn btn-secondary" :disabled="isScanning" @click="importInput?.click()">
         Import GeoJSON from backend
       </button>
       <input

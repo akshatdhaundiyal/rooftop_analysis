@@ -1,4 +1,4 @@
-import type { Point, Polygon, ImageSize } from './types'
+import type { Point, Polygon, ImageSize, Defect } from './types'
 
 export type ImportResult =
   | { ok: true; polygons: Polygon[]; skipped: number; pixelScale: number | null; warning: string | null }
@@ -10,6 +10,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isPoint(value: unknown): value is Point {
   return Array.isArray(value) && value.length === 2 && Number.isFinite(value[0]) && Number.isFinite(value[1])
+}
+
+function isDefect(value: unknown): value is Defect {
+  return isRecord(value) && typeof value.category === 'string'
+    && (value.severity === undefined || typeof value.severity === 'string')
+    && (value.note === undefined || typeof value.note === 'string')
 }
 
 // Reads a GeoJSON file written by the backend `predict` step (or by this dashboard's GeoJSON export).
@@ -48,7 +54,7 @@ export function parseGeoJson(text: string, displayed: ImageSize | null): ImportR
     }
     if (typeof props.label === 'string') polygon.label = props.label
     if (typeof props.confidence === 'number' && Number.isFinite(props.confidence)) polygon.confidence = props.confidence
-    if (Array.isArray(props.defects)) polygon.defects = props.defects
+    if (Array.isArray(props.defects) && props.defects.every(isDefect)) polygon.defects = props.defects
     polygons.push(polygon)
   })
 

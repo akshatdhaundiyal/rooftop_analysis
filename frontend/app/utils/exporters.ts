@@ -7,6 +7,8 @@ const ANCHOR_LON = -104.9903
 const ANCHOR_LAT = 39.7392
 const DEGREES_PER_PIXEL = 0.000002
 
+const unitRange = (value: number) => Math.min(Math.max(value, 0), 1)
+
 // GeoJSON in the schema the backend `predict` step writes, so a dashboard export can be imported again.
 export function toGeoJson(polygons: Polygon[], image: ImageInfo) {
   const features = polygons.map((poly) => {
@@ -43,7 +45,7 @@ export function toGeoJson(polygons: Polygon[], image: ImageInfo) {
 // YOLOv8 instance segmentation labels: one line per roof, `0 x1 y1 x2 y2 ...`, normalised by the image size.
 export function toYoloLabels(polygons: Polygon[], image: ImageSize): string {
   return polygons.map((poly) => {
-    const coords = poly.points.map(([x, y]) => `${(x / image.width).toFixed(6)} ${(y / image.height).toFixed(6)}`)
+    const coords = poly.points.map(([x, y]) => `${unitRange(x / image.width).toFixed(6)} ${unitRange(y / image.height).toFixed(6)}`)
     return `0 ${coords.join(' ')}`
   }).join('\n')
 }

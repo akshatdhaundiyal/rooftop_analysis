@@ -65,7 +65,7 @@ def main():
     parser_defects = subparsers.add_parser('label-defects', help='Label roof defects with Gemini (sends roof crops to Google)')
     parser_defects.add_argument('--geojson', type=str, required=True, help='GeoJSON written by the predict command')
     parser_defects.add_argument('--image_path', type=str, required=True, help='The image that predict was run on')
-    parser_defects.add_argument('--output', type=str, default=None, help='Where to write the labelled GeoJSON (default: <geojson>_defects.geojson)')
+    parser_defects.add_argument('--output', type=str, default=None, help='Where to write the labelled GeoJSON (default: <geojson>_defects.geojson). To resume an interrupted run without re-sending labelled roofs, pass this file as --geojson')
     parser_defects.add_argument('--max_roofs', type=int, default=defects.DEFAULT_MAX_ROOFS, help='Most roofs to send, largest first (default: 25)')
     parser_defects.add_argument('--model', type=str, default=None, help='Gemini model name (default: GEMINI_MODEL or ' + defects.DEFAULT_MODEL + ')')
     parser_defects.add_argument('--categories', type=str, default=None, help='Comma-separated defect categories to use instead of the defaults')

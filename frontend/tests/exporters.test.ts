@@ -69,3 +69,10 @@ describe('toGeoJson', () => {
     expect('defects' in doc.features[1].properties).toBe(false)
   })
 })
+
+describe('toYoloLabels clamping', () => {
+  it('keeps coordinates in 0..1 for a vertex dragged outside the image', () => {
+    const dragged: Polygon = { id: 3, points: [[-20, 100], [1100, 100], [500, 600]] }
+    expect(toYoloLabels([dragged], image)).toBe('0 0.000000 0.195313 1.000000 0.195313 0.488281 1.000000')
+  })
+})

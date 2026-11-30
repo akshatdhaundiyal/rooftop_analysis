@@ -204,6 +204,7 @@ function clearAllPolygons() {
         <ExportPanel 
           :polygons="polygons"
           :image-info="imageInfo"
+          :is-scanning="isScanning"
           @import-geojson="handleGeoJsonImport"
         />
       </div>

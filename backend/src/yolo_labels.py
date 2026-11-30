@@ -38,6 +38,9 @@ def build_yolo_dataset(splits, output_dir, min_area=20):
     images/{train,val}, labels/{train,val} and dataset.yaml under output_dir
     and returns the path to dataset.yaml.
     """
+    for sub in ('images', 'labels'):
+        shutil.rmtree(os.path.join(output_dir, sub), ignore_errors=True)
+
     for split, (image_dir, mask_dir) in splits.items():
         out_images = os.path.join(output_dir, 'images', split)
         out_labels = os.path.join(output_dir, 'labels', split)
