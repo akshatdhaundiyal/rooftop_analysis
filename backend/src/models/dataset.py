@@ -32,6 +32,17 @@ def load_binary_mask(mask):
     return (mask >= 128).astype(np.float32)
 
 
+def read_gray_mask(mask_path):
+    """Read a mask as a 2-D grayscale array, raising a ValueError that names the file if it cannot be decoded."""
+    mask = cv2.imread(mask_path, cv2.IMREAD_GRAYSCALE)
+    if mask is None:
+        raise ValueError(f"Cannot decode mask: {mask_path}")
+    if mask.ndim == 3:
+        # some imread replacements (ultralytics) return grayscale as HxWx1
+        mask = mask[:, :, 0]
+    return mask
+
+
 class RooftopDataset(Dataset):
     """
     Custom PyTorch Dataset for loading aerial satellite images and binary rooftop masks.
@@ -59,13 +70,7 @@ class RooftopDataset(Dataset):
         image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
 
         # Read mask as grayscale
-        mask = cv2.imread(mask_path, cv2.IMREAD_GRAYSCALE)
-        if mask is None:
-            raise ValueError(f"Cannot decode mask: {mask_path}")
-        if mask.ndim == 3:
-            # some imread replacements (ultralytics) return grayscale as HxWx1
-            mask = mask[:, :, 0]
-        mask = load_binary_mask(mask)
+        mask = load_binary_mask(read_gray_mask(mask_path))
 
         # Apply Albumentations transformation (synchronously transforms image and mask)
         if self.transform:

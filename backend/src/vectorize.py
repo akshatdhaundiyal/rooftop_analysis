@@ -99,9 +99,10 @@ def extract_roofs_from_probabilities(probabilities, threshold=0.5, simplify_frac
         roof = _roof(points, 0.0)
         if roof["area_px"] < min_area:
             continue
-        inside = np.zeros(binary.shape, np.uint8)
-        cv2.fillPoly(inside, [roof["points"]], 1)
-        roof["confidence"] = float(probabilities[inside == 1].mean())
+        x, y, w, h = cv2.boundingRect(roof["points"])
+        inside = np.zeros((h, w), np.uint8)
+        cv2.fillPoly(inside, [roof["points"] - np.array([x, y], np.int32)], 1)
+        roof["confidence"] = float(probabilities[y:y + h, x:x + w][inside == 1].mean())
         roofs.append(roof)
     return roofs
 

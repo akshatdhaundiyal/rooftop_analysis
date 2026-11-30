@@ -71,7 +71,6 @@ def tile_dataset(image_dir, mask_dir, output_dir, patch_size=512, stride=None,
     split_of = _split_tiles(list(pairs), val_fraction, rng)
 
     candidates = {"train": [], "val": []}
-    tile_info = {}
     dropped = {}
     for stem, (image_name, mask_name) in sorted(pairs.items()):
         with warnings.catch_warnings():
@@ -81,7 +80,6 @@ def tile_dataset(image_dir, mask_dir, output_dir, patch_size=512, stride=None,
                 for x, y in origins:
                     has_roof = bool(_read_mask_window(mask_src, x, y, patch_size).any())
                     candidates[split_of[stem]].append((stem, x, y, has_roof))
-        tile_info[stem] = (image_name, mask_name)
         if dropped[stem]["columns"] or dropped[stem]["rows"]:
             print(f"{stem}: dropped {dropped[stem]['columns']} pixel columns and "
                   f"{dropped[stem]['rows']} rows at the ragged edge")
@@ -99,7 +97,7 @@ def tile_dataset(image_dir, mask_dir, output_dir, patch_size=512, stride=None,
             for sub in ("images", "masks"):
                 os.makedirs(os.path.join(output_dir, split, sub), exist_ok=True)
             for stem, x, y, _ in items:
-                image_name, mask_name = tile_info[stem]
+                image_name, mask_name = pairs[stem]
                 if stem not in open_sources:
                     with warnings.catch_warnings():
                         warnings.simplefilter("ignore", NotGeoreferencedWarning)

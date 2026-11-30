@@ -4,6 +4,7 @@ import sys
 import train_unet
 import train_yolo
 import inference
+import vectorize
 import tiling
 import defects
 
@@ -15,7 +16,6 @@ def main():
     
     subparsers = parser.add_subparsers(dest='command', help='Select workspace execution task')
 
-    # Subparser for cutting large tiles into training patches
     parser_tile = subparsers.add_parser('tile', help='Cut large image/mask tiles into PNG training patches')
     parser_tile.add_argument('--image_dir', type=str, required=True, help='Folder of large image tiles (GeoTIFF or PNG)')
     parser_tile.add_argument('--mask_dir', type=str, required=True, help='Folder of matching mask tiles')
@@ -56,13 +56,12 @@ def main():
     parser_inference.add_argument('--threshold', type=float, default=0.5, help='U-Net mask probability threshold (default: 0.5)')
     parser_inference.add_argument('--conf', type=float, default=0.25, help='YOLO minimum instance confidence (default: 0.25)')
     parser_inference.add_argument('--img_size', type=int, default=256, help='U-Net input resolution; match the training size (default: 256)')
-    parser_inference.add_argument('--simplify', type=float, default=inference.DEFAULT_SIMPLIFY_FRACTION, help='Outline simplification tolerance as a fraction of perimeter; 0 keeps every traced vertex (default: 0.01)')
-    parser_inference.add_argument('--min_area', type=float, default=inference.DEFAULT_MIN_AREA, help='Drop roofs smaller than this many square pixels (default: 50)')
-    parser_inference.add_argument('--anchor_lat', type=float, default=inference.ANCHOR_LAT, help='Latitude of the image top-left when it has no georeference')
-    parser_inference.add_argument('--anchor_lon', type=float, default=inference.ANCHOR_LON, help='Longitude of the image top-left when it has no georeference')
-    parser_inference.add_argument('--deg_per_px', type=float, default=inference.DEG_PER_PX, help='Degrees per pixel when the image has no georeference')
+    parser_inference.add_argument('--simplify', type=float, default=vectorize.DEFAULT_SIMPLIFY_FRACTION, help='Outline simplification tolerance as a fraction of perimeter; 0 keeps every traced vertex (default: 0.01)')
+    parser_inference.add_argument('--min_area', type=float, default=vectorize.DEFAULT_MIN_AREA, help='Drop roofs smaller than this many square pixels (default: 50)')
+    parser_inference.add_argument('--anchor_lat', type=float, default=vectorize.ANCHOR_LAT, help='Latitude of the image top-left when it has no georeference')
+    parser_inference.add_argument('--anchor_lon', type=float, default=vectorize.ANCHOR_LON, help='Longitude of the image top-left when it has no georeference')
+    parser_inference.add_argument('--deg_per_px', type=float, default=vectorize.DEG_PER_PX, help='Degrees per pixel when the image has no georeference')
 
-    # Subparser for Gemini defect labelling
     parser_defects = subparsers.add_parser('label-defects', help='Label roof defects with Gemini (sends roof crops to Google)')
     parser_defects.add_argument('--geojson', type=str, required=True, help='GeoJSON written by the predict command')
     parser_defects.add_argument('--image_path', type=str, required=True, help='The image that predict was run on')

@@ -4,7 +4,7 @@ import shutil
 import cv2
 import numpy as np
 
-from models.dataset import load_binary_mask, pair_by_stem
+from models.dataset import load_binary_mask, pair_by_stem, read_gray_mask
 from models.yolov8_detector import YOLORooftopDetector
 
 
@@ -45,14 +45,12 @@ def build_yolo_dataset(splits, output_dir, min_area=20):
         os.makedirs(out_labels, exist_ok=True)
 
         for image_name, mask_name in pair_by_stem(image_dir, mask_dir):
-            mask = cv2.imread(os.path.join(mask_dir, mask_name), cv2.IMREAD_GRAYSCALE)
-            if mask is None:
-                raise ValueError(f"Cannot decode mask: {os.path.join(mask_dir, mask_name)}")
+            mask = read_gray_mask(os.path.join(mask_dir, mask_name))
             shutil.copy(os.path.join(image_dir, image_name), os.path.join(out_images, image_name))
 
             stem = os.path.splitext(image_name)[0]
             with open(os.path.join(out_labels, f"{stem}.txt"), 'w') as handle:
-                handle.write("\n".join(mask_to_yolo_lines(mask[:, :, 0] if mask.ndim == 3 else mask, min_area)))
+                handle.write("\n".join(mask_to_yolo_lines(mask, min_area)))
 
     yaml_path = os.path.join(output_dir, 'dataset.yaml')
     YOLORooftopDetector.generate_yolo_dataset_yaml(output_dir, class_names=['rooftop'], save_path=yaml_path)

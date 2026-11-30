@@ -55,25 +55,21 @@ def run_unet_inference(model_path, image_path, output_dir, threshold=0.5, img_si
     h, w, _ = original_img.shape
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 
-    # 1. Load U-Net Model (map to CPU if it was trained on GPU)
     model = UNet(n_channels=3, n_classes=1)
     model.load_state_dict(torch.load(model_path, map_location=device))
     model.to(device)
     model.eval()
 
-    # 2. Preprocess with the validation transforms and predict
     transform = get_val_transforms(img_size)
     augmented = transform(image=cv2.cvtColor(original_img, cv2.COLOR_BGR2RGB))
     img_tensor = augmented['image'].unsqueeze(0).to(device)
     with torch.no_grad():
         probabilities = torch.sigmoid(model(img_tensor)).squeeze().cpu().numpy()
 
-    # 3. Back to original resolution, then trace and simplify roofs
     probabilities = cv2.resize(probabilities, (w, h))
     roofs = extract_roofs_from_probabilities(probabilities, threshold, simplify_fraction, min_area)
     binary_mask = (probabilities > threshold).astype(np.uint8) * 255
 
-    # 4. Save results
     os.makedirs(output_dir, exist_ok=True)
     cv2.imwrite(os.path.join(output_dir, 'output_mask.png'), binary_mask)
     cv2.imwrite(os.path.join(output_dir, 'output_overlay.png'), _draw_roofs(original_img, roofs))
