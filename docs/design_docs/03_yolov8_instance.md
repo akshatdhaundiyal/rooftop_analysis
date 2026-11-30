@@ -61,3 +61,20 @@ During training, YOLOv8 optimizes three loss terms simultaneously:
 1.  **Box Loss (CIoU)**: Optimizes the overlap and bounding box aspect ratio.
 2.  **Class Loss (BCE)**: Validates object class detection (rooftop vs. background).
 3.  **Mask Loss (Proto)**: Optimizes the overlapping shape contour segmentation.
+
+---
+
+## 🏷️ 4. Polygon Labels From Masks (`backend/src/yolo_labels.py`)
+
+One converter writes every YOLO label file, for synthetic scenes and for tiled patches alike:
+
+1.  Trace the external contour of each roof in the mask (`cv2.findContours`).
+2.  Drop contours with fewer than three points or an area below a minimum (20 pixels by default).
+3.  Write `0 x1 y1 ... xn yn` with x divided by the mask width and y by its height.
+
+An image with no roofs gets an empty label file, which YOLO reads as a background image.
+
+*   `train-yolo` with no arguments generates synthetic scenes (the same generator the U-Net uses), converts their masks, and trains.
+*   `train-yolo --from_masks <tile output>` converts the `train/` and `val/` patches written by `tile` (milestone 01).
+*   `train-yolo --dataset_yaml <file>` trains on a dataset you built yourself.
+*   A training failure stops the command with the error and a non-zero exit code. Outputs land in `backend/runs/segment/`. `--device cpu` forces CPU.

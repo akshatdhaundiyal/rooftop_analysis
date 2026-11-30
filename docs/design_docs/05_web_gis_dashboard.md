@@ -47,13 +47,20 @@ $$\text{Area}_{m^2} = \frac{\text{Area}_{\text{pixels}}}{S^2}$$
 
 ---
 
-## 👁️ 3. Client-Side Edge Detection (Sobel Convolutions)
+## 👁️ 3. Client-Side Roof Detection (Edge Tracing)
 
-For custom satellite image uploads, an offscreen canvas extracts the raw pixels `ImageData.data` buffer and applies horizontal ($G_x$) and vertical ($G_y$) **Sobel kernels** to compute spatial gradients:
+"Run AI Boundary Detection" traces roofs from the pixels of the displayed image, for presets and uploads alike. An offscreen canvas draws the image at its natural size and reads the `ImageData.data` buffer, so the result does not depend on zoom or pan. Detection (`frontend/app/utils/detection.ts`) then runs:
 
 $$G_x = \begin{bmatrix} -1 & 0 & 1 \\ -2 & 0 & 2 \\ -1 & 0 & 1 \end{bmatrix} * I, \quad G_y = \begin{bmatrix} -1 & -2 & -1 \\ 0 & 0 & 0 \\ 1 & 2 & 1 \end{bmatrix} * I$$
 
-High-gradient magnitudes ($M = \sqrt{G_x^2 + G_y^2}$) are isolated and thresholded to instantly trace building edges locally in the browser, providing a zero-latency preview before launching neural models.
+1.  Convert to grayscale and apply the horizontal ($G_x$) and vertical ($G_y$) Sobel kernels above.
+2.  Threshold the gradient magnitude $M = \sqrt{G_x^2 + G_y^2}$ to an edge mask.
+3.  Close gaps of up to two pixels in broken edges (dilate, then erode).
+4.  Label the 4-connected regions enclosed by edges; regions touching the image border are the surroundings and are ignored.
+5.  Trace each region's outline and simplify it with the same Ramer-Douglas-Peucker rule the backend uses (tolerance 1% of the perimeter).
+6.  Drop regions smaller than 0.1% or larger than 25% of the image.
+
+The same pixels always give the same roofs. When nothing is found the dashboard shows zero roofs and a message. This is edge tracing, not a trained model: it is repeatable, not accurate, and the thresholds are constants at the top of `detection.ts`.
 
 ---
 
@@ -67,3 +74,27 @@ Because Nuxt 4 performs Server-Side Rendering (SSR), components are compiled and
     const img = typeof window !== 'undefined' ? new Image() : null
     ```
 *   **Safe Invocation**: Downstream calls (such as setting the image source, binding the onload handler, or running coordinate updates) check for the existence of `img` before proceeding, preventing server-side reference errors.
+
+---
+
+## 📥 5. Importing Backend GeoJSON
+
+**Import GeoJSON from backend** loads a file written by `predict` or `label-defects` (schema in milestone 04). The dashboard replaces the current roofs with the file's roofs, drawn from each feature's `pixel_ring`, and:
+
+*   sets the pixel scale from `gsd_m_per_px` when the file has one (the slider now covers 13.3 pixels per metre, AIRS resolution) and leaves it unchanged otherwise;
+*   warns, but still loads, when the file's image size differs from the displayed image;
+*   shows each roof's confidence and defect list in the selected-roof panel and counts roofs with defects in the statistics;
+*   rejects a file that is not JSON or lacks `rooftop_meta` or `pixel_ring`, keeping the existing roofs, and skips and counts any roof whose outline has fewer than three points.
+
+To see backend results on real imagery, open a PNG patch written by `tile` with **Upload Custom Image**, then import the GeoJSON `predict` produced for it. Browsers cannot decode GeoTIFF, which is why `tile` writes PNG.
+
+---
+
+## 📤 6. Exports and Editing
+
+*   **GeoJSON** export writes the same schema (milestone 04), so a dashboard export can be imported again. The dashboard has no georeference of its own, so the geometry sits on a fixed anchor and `georeferenced` is false.
+*   **YOLOv8 segmentation labels** write one polygon line per roof, normalised by the displayed image's real width and height.
+*   **COCO** export uses the displayed image's real dimensions and the uploaded file's name.
+*   Confidence appears in an export only for roofs that have one.
+*   Right-clicking a hovered vertex of the selected roof deletes it, down to a minimum of three vertices.
+*   The model tab is named **YOLOv8 Instance**: it draws each roof's outline and box, labelled with its confidence when it has one.
