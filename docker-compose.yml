@@ -21,6 +21,9 @@ services:
       - ./backend/data:/app/data
       - ./backend/checkpoints:/app/checkpoints
       - ./backend/output:/app/output
+    env_file:
+      - path: ./backend/.env
+        required: false
     restart: unless-stopped
     stdin_open: true
     tty: true

@@ -11,18 +11,20 @@ The system is designed as a decoupled, multi-tier workspace consisting of an off
 ```mermaid
 graph TD
     subgraph Python ML Workspace
-        A[Satellite Imagery Dataset] -->|Dataset Loading & Augmentation| B[backend/models/dataset.py]
+        A[Satellite Imagery Dataset] -->|tile: patches + patches.json| A2[PNG patches]
+        A2 -->|Dataset Loading & Augmentation| B[backend/models/dataset.py]
         B -->|Train Batches| C[backend/train_unet.py / backend/train_yolo.py]
         C -->|Saves Weight Checkpoints| D[(backend/checkpoints/)]
         D -->|Model Weights| E[backend/inference.py]
         F[Target Aerial Photo] -->|Forward Pass| E
         E -->|Output Predictions| G[Visual Overlays & PNG Masks]
-        E -->|Contour Vectorization| H[GeoJSON Boundaries]
+        E -->|backend/vectorize.py: trace, simplify, georeference| H[GeoJSON Boundaries]
+        H -->|label-defects via Gemini| H2[GeoJSON with defects]
     end
 
     subgraph Nuxt 4 Vue 3 Frontend
         I[Satellite Presets] -->|Rendering Engine| K[frontend/app/components/SatelliteCanvas.vue]
-        J[Custom Uploads] -->|Sobel Edge & Contour Finder| K
+        J[Custom Uploads] -->|Edge tracing in the browser| K
         K -->|Reactive Polygons| L[frontend/app/components/MetricsPanel.vue]
         K -->|Simulated Activations| M[frontend/app/components/ModelVisualizer.vue]
         K -->|GIS & Label Arrays| N[frontend/app/components/ExportPanel.vue]
@@ -30,6 +32,8 @@ graph TD
         N -->|Downloads| P[GeoJSON / YOLO / COCO Files]
     end
 
+    H -.->|Import GeoJSON| K
+    H2 -.->|Import GeoJSON| K
     H -.->|Interoperable GeoJSON standard| P
 ```
 
@@ -80,11 +84,11 @@ $$\mathcal{L}_{\text{hybrid}} = w \cdot \mathcal{L}_{\text{BCE}} + (1 - w) \cdot
     $$\mathcal{L}_{\text{Dice}} = 1 - \frac{2 \sum_{i=1}^N p_i g_i + \epsilon}{\sum_{i=1}^N p_i + \sum_{i=1}^N g_i + \epsilon}$$
     *(where $p_i$ is predicted probability, $g_i$ is ground truth, and $\epsilon = 10^{-5}$ prevents division by zero).*
 
-### B. Spatial Boundary Vectorization (`backend/inference.py`)
+### B. Spatial Boundary Vectorization (`backend/src/vectorize.py`)
 To translate raw model probability arrays into editable geometries:
 1.  Model output probability map $P \in \mathbb{R}^{H \times W}$ is thresholded to a binary mask $B \in \{0, 255\}^{H \times W}$.
 2.  OpenCV's **Suzuki-Abe Contour Extraction Algorithm** (`cv2.findContours`) traces outer boundaries, converting contiguous blobs of white pixels into lists of coordinate coordinates.
-3.  Polygons are simplified using the **Ramer-Douglas-Peucker (RDP) Algorithm** to reduce vertex count while preserving structural boundaries.
+3.  Polygons are simplified using the **Ramer-Douglas-Peucker (RDP) Algorithm** with a tolerance of a fraction of each contour's perimeter, and contours below a minimum area are dropped. Each roof gets a confidence from the model output.
 
 ---
 
@@ -101,8 +105,8 @@ Then, physical area in square meters is computed dynamically using the configura
 
 $$\text{Area}_{m^2} = \frac{\text{Area}_{\text{pixels}}}{S^2}$$
 
-### B. Client-Side Edge Detection (Sobel Filters)
-When users upload custom satellite scenes, the canvas pixel buffer is processed in JavaScript using a two-dimensional Sobel operator to approximate rooftop outlines:
+### B. Client-Side Roof Detection (Sobel Edge Tracing)
+The dashboard traces roofs from the pixels of whichever image is displayed, presets and uploads alike, using a deterministic pipeline in `frontend/app/utils/detection.ts` (full steps in milestone 05). The Sobel stage:
 *   Convert pixels to Grayscale.
 *   Convolve with horizontal ($G_x$) and vertical ($G_y$) kernels to extract spatial gradients:
 

@@ -1,95 +1,68 @@
 import os
-import cv2
-import numpy as np
 from models.yolov8_detector import YOLORooftopDetector
+from synthetic import write_synthetic_dataset
+from yolo_labels import build_yolo_dataset
 
-def generate_synthetic_yolo_dataset():
+BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SYNTHETIC_TRAIN_SCENES = 16
+SYNTHETIC_VAL_SCENES = 4
+
+
+def generate_synthetic_yolo_dataset(imgsz=256, seed=0):
     """
-    Generates a mock training dataset in standard YOLOv8 format:
-    - data/yolo_synthetic/images/ (contains aerial photos)
-    - data/yolo_synthetic/labels/ (contains .txt file with 'class x_center y_center w h')
+    Generates synthetic scenes and converts their masks to YOLO polygon labels under
+    backend/data/yolo_synthetic/. Returns the path to the dataset.yaml.
     """
-    print("\n--- Generating Demo YOLOv8 Bbox Dataset ---")
-    base_dir = 'data/yolo_synthetic'
-    img_train_dir = os.path.join(base_dir, 'images')
-    lbl_train_dir = os.path.join(base_dir, 'labels')
-    
-    os.makedirs(img_train_dir, exist_ok=True)
-    os.makedirs(lbl_train_dir, exist_ok=True)
-    
-    img_w, img_h = 512, 512
-    
-    for i in range(5):
-        # Create a satellite field image
-        img = np.zeros((img_h, img_w, 3), dtype=np.uint8)
-        img[:, :] = [30, 80, 40] # green background
-        
-        # Rooftops bounding boxes to write
-        # Bbox formats: [class, x_center, y_center, width, height] (normalized)
-        bboxes = []
-        
-        # Roof 1
-        cv2.rectangle(img, (80, 80), (220, 200), (160, 160, 160), -1) # Gray roof
-        x_c = ((80 + 220) / 2) / img_w
-        y_c = ((80 + 200) / 2) / img_h
-        w_n = (220 - 80) / img_w
-        h_n = (200 - 80) / img_h
-        bboxes.append(f"0 {x_c:.6f} {y_c:.6f} {w_n:.6f} {h_n:.6f}")
-        
-        # Roof 2
-        cv2.rectangle(img, (280, 260), (440, 400), (170, 70, 70), -1) # Red roof
-        x_c = ((280 + 440) / 2) / img_w
-        y_c = ((260 + 400) / 2) / img_h
-        w_n = (440 - 280) / img_w
-        h_n = (400 - 260) / img_h
-        bboxes.append(f"0 {x_c:.6f} {y_c:.6f} {w_n:.6f} {h_n:.6f}")
-        
-        # Save image
-        cv2.imwrite(os.path.join(img_train_dir, f"scene_{i}.png"), img)
-        
-        # Save label text file
-        with open(os.path.join(lbl_train_dir, f"scene_{i}.txt"), 'w') as f:
-            f.write('\n'.join(bboxes))
-            
-    print(f"Generated 5 YOLOv8 annotation scenes in '{base_dir}/'")
-    
-    # Generate the yaml configuration
-    yaml_path = os.path.join(base_dir, 'dataset.yaml')
-    YOLORooftopDetector.generate_yolo_dataset_yaml(
-        train_img_dir=img_train_dir,
-        val_img_dir=img_train_dir, # reuse for val in demo
-        class_names=['rooftop'],
-        save_path=yaml_path
-    )
+    print("\n--- Generating Demo YOLOv8 Segmentation Dataset ---")
+    base_dir = os.path.join(BACKEND_DIR, 'data', 'yolo_synthetic')
+    splits = {}
+    for split, count, seed_offset in [('train', SYNTHETIC_TRAIN_SCENES, 0), ('val', SYNTHETIC_VAL_SCENES, 1000)]:
+        image_dir = os.path.join(base_dir, 'raw', split, 'images')
+        mask_dir = os.path.join(base_dir, 'raw', split, 'masks')
+        write_synthetic_dataset(image_dir, mask_dir, count, size=imgsz, seed=seed + seed_offset)
+        splits[split] = (image_dir, mask_dir)
+
+    yaml_path = build_yolo_dataset(splits, os.path.join(base_dir, 'dataset'))
+    print(f"Generated synthetic YOLOv8 polygon dataset in '{base_dir}/dataset'")
     return yaml_path
 
-def main(dataset_yaml=None, epochs=2, batch_size=2, imgsz=256):
-    if not dataset_yaml:
-        # No dataset provided, run quick synthetic demo
-        dataset_yaml = generate_synthetic_yolo_dataset()
-        print("\nStarting a demo YOLOv8 training execution...")
-    else:
+
+def build_dataset_from_tiles(tile_dir):
+    """Convert the train/ and val/ patches written by the tile command into a YOLO dataset."""
+    splits = {
+        split: (os.path.join(tile_dir, split, 'images'), os.path.join(tile_dir, split, 'masks'))
+        for split in ('train', 'val')
+    }
+    return build_yolo_dataset(splits, os.path.join(BACKEND_DIR, 'data', 'yolo_dataset'))
+
+
+def main(dataset_yaml=None, from_masks=None, epochs=2, batch_size=2, imgsz=256, device=None, seed=0):
+    if dataset_yaml:
         print(f"\nStarting YOLOv8 custom training using dataset configuration: {dataset_yaml}")
-        
+    elif from_masks:
+        dataset_yaml = build_dataset_from_tiles(from_masks)
+        print(f"\nStarting YOLOv8 training on polygon labels built from masks in {from_masks}")
+    else:
+        dataset_yaml = generate_synthetic_yolo_dataset(imgsz=imgsz, seed=seed)
+        print("\nStarting a demo YOLOv8 training execution...")
+
     # Initialize YOLOv8 segmentation detector
     detector = YOLORooftopDetector(model_path='yolov8n-seg.pt')
-    
-    # Run ultralytics trainer
-    # Using small parameters for instant verification
+
     print(f"Training parameters: epochs={epochs}, batch={batch_size}, imgsz={imgsz}")
-    try:
-        detector.model.train(
-            data=dataset_yaml,
-            epochs=epochs,
-            imgsz=imgsz,
-            batch=batch_size,
-            workers=0, # Avoid multi-processing overhead in windows demo
-            project='runs/detect'
-        )
-        print("\nYOLOv8 Custom Training completed successfully!")
-    except Exception as e:
-        print(f"\nError during YOLOv8 training: {e}")
-        print("Note: YOLOv8 requires proper PyTorch GPU setup or PyTorch dependencies to run training loops on Windows.")
+    train_args = dict(
+        data=dataset_yaml,
+        epochs=epochs,
+        imgsz=imgsz,
+        batch=batch_size,
+        workers=0, # Avoid multi-processing overhead in windows demo
+        project=os.path.join(BACKEND_DIR, 'runs', 'segment'),
+        seed=seed,
+    )
+    if device:
+        train_args['device'] = device
+    detector.model.train(**train_args)
+    print("\nYOLOv8 Custom Training completed successfully!")
 
 if __name__ == "__main__":
     main()

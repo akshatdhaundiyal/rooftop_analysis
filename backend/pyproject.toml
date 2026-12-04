@@ -5,7 +5,6 @@ description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
-    "polars>=1.38.1",
     "torch>=2.2.0",
     "torchvision>=0.17.0",
     "ultralytics>=8.1.0",
@@ -14,4 +13,17 @@ dependencies = [
     "scikit-image>=0.22.0",
     "matplotlib>=3.8.0",
     "numpy>=1.26.0",
+    "rasterio>=1.4.0",
+    "google-genai>=1.0.0",
+    "python-dotenv>=1.0.0",
 ]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0.0",
+    "ipykernel>=7.2.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

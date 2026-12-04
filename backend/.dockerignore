@@ -8,3 +8,6 @@ __pycache__/
 data/
 checkpoints/
 output/
+.env
+tests/
+runs/

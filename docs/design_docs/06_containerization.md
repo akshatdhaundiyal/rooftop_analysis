@@ -64,10 +64,15 @@ services:
       - ./backend/data:/app/data
       - ./backend/checkpoints:/app/checkpoints
       - ./backend/output:/app/output
+    env_file:
+      - path: ./backend/.env
+        required: false
     restart: unless-stopped
     stdin_open: true
     tty: true
 ```
+
+The optional `env_file` hands `backend/.env` (for `GEMINI_API_KEY` and `GEMINI_MODEL`, see milestone 07) to the backend container so `label-defects` works through `docker compose exec`. The stack still starts when that file does not exist, and `.dockerignore` keeps `.env` out of the image.
 
 ---
 
